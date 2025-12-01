@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Upload to IPFS via Pinata</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 600px;
+        margin: 40px auto;
+      }
+      label {
+        display: block;
+        margin-top: 10px;
+        font-weight: bold;
+      }
+      input[type="text"],
+      input[type="file"] {
+        width: 100%;
+        padding: 6px;
+        margin-top: 4px;
+        box-sizing: border-box;
+      }
+      button {
+        margin-top: 15px;
+        padding: 8px 16px;
+        cursor: pointer;
+      }
+      #result {
+        margin-top: 20px;
+        padding: 10px;
+        border: 1px solid #ccc;
+        background: #f9f9f9;
+        white-space: pre-wrap;
+        font-family: Consolas, monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>Applicant Form (Upload to IPFS)</h2>
+
+    <form id="ipfsForm">
+      <label for="photo">2x2 Picture</label>
+      <input type="file" id="photo" accept="image/*" required />
+
+      <label for="firstName">First Name</label>
+      <input type="text" id="firstName" required />
+
+      <label for="middleName">Middle Name</label>
+      <input type="text" id="middleName" required />
+
+      <label for="lastName">Last Name</label>
+      <input type="text" id="lastName" required />
+
+      <label for="position">Position</label>
+      <input type="text" id="position" required />
+
+      <label for="resume">Resume / CV</label>
+      <input type="file" id="resume" accept=".pdf,.doc,.docx" required />
+
+      <button type="submit">Upload to IPFS</button>
+    </form>
+
+    <div id="result"></div>
+
+    <script>
+      const PINATA_JWT =
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySW5mb3JtYXRpb24iOnsiaWQiOiI4ZTczZTBlOS0yZDlhLTQ3YmEtOWI1Yy1hYzQzNWJkYzk0NDYiLCJlbWFpbCI6ImNoZXN0ZXJnZnJhbmNpc2NvQGdtYWlsLmNvbSIsImVtYWlsX3ZlcmlmaWVkIjp0cnVlLCJwaW5fcG9saWN5Ijp7InJlZ2lvbnMiOlt7ImRlc2lyZWRSZXBsaWNhdGlvbkNvdW50IjoxLCJpZCI6IkZSQTEifSx7ImRlc2lyZWRSZXBsaWNhdGlvbkNvdW50IjoxLCJpZCI6Ik5ZQzEifV0sInZlcnNpb24iOjF9LCJtZmFfZW5hYmxlZCI6ZmFsc2UsInN0YXR1cyI6IkFDVElWRSJ9LCJhdXRoZW50aWNhdGlvblR5cGUiOiJzY29wZWRLZXkiLCJzY29wZWRLZXlLZXkiOiI1YmE3YjkxZDA4ODAwZTNkYzhmZSIsInNjb3BlZEtleVNlY3JldCI6IjJlZjYyNTM5NzkzN2VmMjYyOTA2YTViYTEzMWM2M2NkYzM0ODE5YTczNWMwODAyMmI1YWI5NDJhMzA4Y2YwNWYiLCJleHAiOjE3OTYwOTM2MzJ9.tLdOkBiVSFmah9kZ4s1Iz6O2r70LE28gRX15Uxti1dU";
+
+      const resultDiv = document.getElementById("result");
+      const form = document.getElementById("ipfsForm");
+
+      async function uploadFileToPinata(file, fileName) {
+        const url = "https://api.pinata.cloud/pinning/pinFileToIPFS";
+
+        const formData = new FormData();
+        formData.append("file", file, fileName);
+
+        const metadata = {
+          name: fileName,
+        };
+        formData.append("pinataMetadata", JSON.stringify(metadata));
+
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${PINATA_JWT}`,
+          },
+          body: formData,
+        });
+
+        if (!response.ok) {
+          const errText = await response.text();
+          throw new Error("Pinata file upload failed: " + errText);
+        }
+
+        const data = await response.json();
+        // data.IpfsHash contains the CID
+        return data.IpfsHash;
+      }
+
+      async function uploadJsonToPinata(jsonData, name) {
+        const url = "https://api.pinata.cloud/pinning/pinJSONToIPFS";
+
+        const body = {
+          pinataMetadata: {
+            name: name,
+          },
+          pinataContent: jsonData,
+        };
+
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${PINATA_JWT}`,
+          },
+          body: JSON.stringify(body),
+        });
+
+        if (!response.ok) {
+          const errText = await response.text();
+          throw new Error("Pinata JSON upload failed: " + errText);
+        }
+
+        const data = await response.json();
+        return data.IpfsHash;
+      }
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        resultDiv.textContent = "Uploading to IPFS... please wait.";
+
+        try {
+          const photoFile = document.getElementById("photo").files[0];
+          const resumeFile = document.getElementById("resume").files[0];
+
+          const firstName = document.getElementById("firstName").value.trim();
+          const middleName = document.getElementById("middleName").value.trim();
+          const lastName = document.getElementById("lastName").value.trim();
+          const position = document.getElementById("position").value.trim();
+
+          if (!photoFile || !resumeFile) {
+            alert("Please attach both 2x2 picture and resume.");
+            return;
+          }
+
+          const photoCid = await uploadFileToPinata(
+            photoFile,
+            `photo_${firstName}_${lastName}`
+          );
+
+          const resumeCid = await uploadFileToPinata(
+            resumeFile,
+            `resume_${firstName}_${lastName}`
+          );
+
+          const applicantMetadata = {
+            firstName,
+            middleName,
+            lastName,
+            position,
+            photoCid,
+            resumeCid,
+            photoUrl: `https://gateway.pinata.cloud/ipfs/${photoCid}`,
+            resumeUrl: `https://gateway.pinata.cloud/ipfs/${resumeCid}`,
+          };
+
+          const metadataCid = await uploadJsonToPinata(
+            applicantMetadata,
+            `applicant_${firstName}_${lastName}`
+          );
+
+          resultDiv.textContent =
+            "Upload successful! 🎉\n\n" +
+            "Photo CID:   " +
+            photoCid +
+            "\n" +
+            "Resume CID:  " +
+            resumeCid +
+            "\n" +
+            "Metadata CID: " +
+            metadataCid +
+            "\n\n" +
+            "Metadata URL (gateway):\n" +
+            `https://gateway.pinata.cloud/ipfs/${metadataCid}`;
+        } catch (err) {
+          console.error(err);
+          resultDiv.textContent = "Error: " + err.message;
+        }
+      });
+    </script>
+  </body>
+</html>
